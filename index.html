@@ -139,7 +139,7 @@ function start(){
   <label class="chk"><input type="radio" name="mode" value="adapt" checked onchange="upd()"> Adaptacyjny: im częściej odpowiadasz dobrze, tym rzadziej pytanie wraca (nowe i słabe najczęściej)</label>
   <label class="chk"><input type="radio" name="mode" value="all" onchange="upd()"> Losowy, równe szanse</label>
   <label class="chk"><input type="radio" name="mode" value="wrong" onchange="upd()"> Tylko te, które ostatnio pomyliłem (${wr})</label>
-  <label class="chk"><input type="checkbox" id="shopt"> Mieszaj też kolejność odpowiedzi</label>${HAS_AUTH?`<label class="chk"><input type="checkbox" id="offonly" onchange="upd()"> Tylko pytania z materiałów uczelni (bez autorskich)</label>`:""}
+  <label class="chk"><input type="checkbox" id="shopt" checked> Mieszaj też kolejność odpowiedzi</label>${HAS_AUTH?`<label class="chk"><input type="checkbox" id="offonly" onchange="upd()"> Tylko pytania z materiałów uczelni (bez autorskich)</label>`:""}
   <div class="row"><label>Liczba pytań: <input type="number" id="n" min="1" value="20"></label><span id="avail" class="hint"></span></div>
   <div class="row"><button onclick="begin()" id="go">Start</button></div></div>${dash()}`;
   $("#trk").addEventListener("toggle",()=>{if($("#trk").open)trackerTable()});
