@@ -99,7 +99,7 @@ function weight(q){const s=ST.q[q.id];if(!s||!nOf(s))return 1.5;
   const a=(s.c+.5)/(nOf(s)+1);return Math.max(0.05,(0.1+2*Math.pow(1-a,2))*Math.pow(0.7,Math.min(s.s,4)))}
 function wsample(p,n){ // losowanie bez zwracania z wagami (Efraimidis–Spirakis)
   return p.map(q=>[Math.pow(Math.random(),1/weight(q)),q]).sort((a,b)=>b[0]-a[0]).slice(0,n).map(x=>x[1])}
-const MASTERED=s=>!!s&&s.s>=3; // opanowane = 3 poprawne z rzędu
+const MASTERED=s=>!!s&&nOf(s)>=2&&s.c/nOf(s)>=0.9; // opanowane = min. 2 próby i skuteczność ≥90%
 const P_MASTERED=0.05; // docelowa szansa, że losowane pytanie jest opanowane (gdy są jeszcze nieopanowane)
 function draw(){ // losowanie ze zwracaniem; opanowane łącznie mają ~5% masy
   const nun=S.pool.filter(q=>!MASTERED(ST.q[q.id])).length;
@@ -116,37 +116,44 @@ function draw(){ // losowanie ze zwracaniem; opanowane łącznie mają ~5% masy
 function adv(){S.i++;if(S.i<S.total){if(S.lazy&&S.qs.length<=S.i)S.qs.push(draw());show()}else end()}
 let S=null;
 /* ---------- ekran startowy + dashboard ---------- */
+let DF='all';
+const DFP=q=>{const x=ST.q[q.id];return DF==='all'||(DF==='m'?MASTERED(x):!!x&&nOf(x)>0&&!MASTERED(x))};
+function setDF(v){DF=v;$("#dashw").innerHTML=dash();bindTrk()}
+function bindTrk(){$("#trk").addEventListener("toggle",()=>{if($("#trk").open)trackerTable()})}
 function dash(){
   const all=Object.entries(ST.q).filter(([id])=>BYID[id]);
   const tot=all.reduce((a,[,s])=>a+nOf(s),0), good=all.reduce((a,[,s])=>a+s.c,0);
   const seen=all.filter(([,s])=>nOf(s)).length;
-  const mast=all.filter(([,s])=>MASTERED(s)).length, unm=all.filter(([,s])=>nOf(s)&&!MASTERED(s)).length;
+  const mast=all.filter(([,s])=>MASTERED(s)).length;
   const ra=rollAcc();
   const sess=ST.sess.slice(-12);
   const bars=sess.length?`<svg viewBox="0 0 ${sess.length*22} 50" width="100%" height="60" preserveAspectRatio="none">${sess.map((e,i)=>{const p=e[2]/e[1];return `<rect x="${i*22+3}" y="${50-p*46}" width="16" height="${p*46}" fill="${p>=.9?'var(--ok)':p>=.5?'var(--acc)':'var(--bad)'}"><title>${new Date(e[0]).toLocaleString()}: ${e[2]}/${e[1]}</title></rect>`}).join("")}</svg>`:'<span class="hint">brak ukończonych sesji</span>';
-  const rows=sections.map(s=>{const qs=DATA.filter(q=>q.etykieta===s);let c=0,n=0,sn=0;
+  const rows=sections.map(s=>{const qs=DATA.filter(q=>q.etykieta===s&&DFP(q));let c=0,n=0,sn=0;
     qs.forEach(q=>{const x=ST.q[q.id];if(x&&nOf(x)){c+=x.c;n+=nOf(x);sn++}});
     return {s,tot:qs.length,sn,a:n?c/n:null,n}}).sort((x,y)=>(x.a==null)-(y.a==null)||(x.a??0)-(y.a??0));
-  const weak=all.filter(([,s])=>nOf(s)).map(([id,s])=>({q:BYID[id],s})).sort((x,y)=>accOf(x.s)-accOf(y.s)||y.s.w-x.s.w).slice(0,8);
+  const weak=all.filter(([id,s])=>nOf(s)&&DFP(BYID[id])).map(([id,s])=>({q:BYID[id],s})).sort((x,y)=>accOf(x.s)-accOf(y.s)||y.s.w-x.s.w).slice(0,8);
   const authLine=HAS_AUTH?`<div class="hint">Pytania autorskie: odblokowane <b>${authAllowed().size}/${DATA.filter(AUTH).length}</b> (skuteczność na pytaniach oficjalnych, ostatnie 100 odpowiedzi: <b>${pct(ra)}</b>${ra==null?', potrzeba min. 20 odpowiedzi':''}). Powyżej 50% zaczynają dochodzić do puli, od 90% są wszystkie.</div>`:"";
   return `<div class="card"><h2>Twoje wyniki</h2>
-  <div class="kpis"><div><b>${pct(tot?good/tot:null)}</b><span>skuteczność łącznie (${good}/${tot})</span></div><div><b>${seen}/${DATA.length}</b><span>pytań widzianych</span></div><div><b>${mast}</b><span>opanowanych (3 poprawne z rzędu)</span></div><div><b>${unm}</b><span>nieopanowanych (widziane)</span></div><div><b>${pct(ra)}</b><span>skuteczność, ostatnie 100</span></div></div>
+  <div class="kpis"><div><b>${pct(tot?good/tot:null)}</b><span>skuteczność łącznie (${good}/${tot})</span></div><div><b>${seen}/${DATA.length}</b><span>pytań widzianych</span></div><div><b>${mast}</b><span>opanowanych (≥90%, min. 2 próby)</span></div><div><b>${pct(ra)}</b><span>skuteczność, ostatnie 100</span></div></div>
   ${authLine}
+  <div class="row" style="margin-top:10px"><b>Pokaż w panelu:</b>
+  <label class="chk"><input type="radio" name="df" ${DF==='all'?'checked':''} onchange="setDF('all')"> wszystkie</label>
+  <label class="chk"><input type="radio" name="df" ${DF==='m'?'checked':''} onchange="setDF('m')"> opanowane</label>
+  <label class="chk"><input type="radio" name="df" ${DF==='u'?'checked':''} onchange="setDF('u')"> nieopanowane (widziane)</label></div>
   <h2 style="margin-top:12px">Ostatnie sesje</h2>${bars}
   <h2 style="margin-top:12px">Działy (od najsłabszego)</h2>
   <div class="tbl">${rows.map(r=>`<div class="trow"><span class="tn">${esc(r.s)}</span><span class="hint">${r.sn}/${r.tot}</span><div class="bar sm"><i style="width:${(r.a||0)*100}%;background:${r.a==null?'transparent':r.a>=.9?'var(--ok)':r.a>=.5?'var(--acc)':'var(--bad)'}"></i></div><b>${pct(r.a)}</b></div>`).join("")}</div>
   ${weak.length?`<h2 style="margin-top:12px">Najsłabsze pytania</h2>${weak.map(x=>`<div class="wl"><span class="tag">${x.q.id}</span> <span class="tag">✓${x.s.c} ✗${x.s.w}</span> ${esc(x.q.pytanie.split("\n")[0].slice(0,140))}</div>`).join("")}`:""}
-  <details id="trk" style="margin-top:12px"><summary>Tracker każdego pytania (✓ dobrze / ✗ źle)</summary><label class="chk"><input type="checkbox" id="trkunm" onchange="trackerTable()"> Tylko nieopanowane (widziane, bez 3 poprawnych z rzędu)</label><div id="trkbody"></div></details>
+  <details id="trk" style="margin-top:12px"><summary>Tracker każdego pytania (✓ dobrze / ✗ źle)</summary><div id="trkbody"></div></details>
   <div class="row"><button class="sec" onclick="exportST()">Eksport statystyk</button><button class="sec" onclick="document.getElementById('imp').click()">Import</button><input type="file" id="imp" accept=".json" style="display:none" onchange="importST(this)"><button class="sec" onclick="if(confirm('Skasować WSZYSTKIE statystyki?')){ST={q:{},log:[],sess:[]};save();start()}">Zeruj statystyki</button></div></div>`}
 function trackerTable(){
-  const onlyU=$("#trkunm")&&$("#trkunm").checked;
-  const rows=DATA.map(q=>({q,s:ST.q[q.id]||{c:0,w:0}})).filter(r=>!onlyU||(nOf(r.s)&&!MASTERED(r.s))).sort((a,b)=>b.s.w-a.s.w||a.s.c-b.s.c);
-  $("#trkbody").innerHTML=`<table class="t"><tr><th>id</th><th>dział</th><th>✓</th><th>✗</th><th>%</th><th>seria</th></tr>${rows.map(r=>`<tr><td>${r.q.id}</td><td>${esc(r.q.etykieta)}</td><td>${r.s.c}</td><td>${r.s.w}</td><td>${pct(accOf(r.s))}</td><td>${r.s.s||0}</td></tr>`).join("")}</table>`}
+  const rows=DATA.filter(DFP).map(q=>({q,s:ST.q[q.id]||{c:0,w:0}})).sort((a,b)=>b.s.w-a.s.w||a.s.c-b.s.c);
+  $("#trkbody").innerHTML=`<table class="t"><tr><th>id</th><th>dział</th><th>✓</th><th>✗</th><th>%</th></tr>${rows.map(r=>`<tr><td>${r.q.id}</td><td>${esc(r.q.etykieta)}</td><td>${r.s.c}</td><td>${r.s.w}</td><td>${pct(accOf(r.s))}</td></tr>`).join("")}</table>`}
 function exportST(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(ST)],{type:"application/json"}));a.download="statystyki_"+KEY+".json";a.click()}
 function importST(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.q)throw 0;ST=x;save();start()}catch(e){alert("Nieprawidłowy plik")}};r.readAsText(f)}
 function start(){
   const cnt=d=>DATA.filter(q=>q.etykieta===d).length;
-  const wr=Object.values(ST.q).filter(s=>s.l===0&&nOf(s)).length, unm=Object.values(ST.q).filter(s=>nOf(s)&&!MASTERED(s)).length;
+  const wr=Object.values(ST.q).filter(s=>s.l===0&&nOf(s)).length;
   app.innerHTML=`<div class="card"><h1>Magisterka II stopień (informatyka) — AGH, PG, PK (${DATA.length} pytań)</h1>
   <p class="hint">Pytania z kilkoma poprawnymi odpowiedziami mają pola wyboru. Wyniki każdego pytania są zapamiętane w przeglądarce.</p>
   <h2>Działy</h2><div class="row"><button class="sec" onclick="document.querySelectorAll('.sec-chk').forEach(c=>c.checked=true);upd()">Zaznacz wszystkie</button><button class="sec" onclick="document.querySelectorAll('.sec-chk').forEach(c=>c.checked=false);upd()">Odznacz</button></div>
@@ -154,12 +161,11 @@ function start(){
   <h2 style="margin-top:14px">Tryb</h2>
   <label class="chk"><input type="radio" name="mode" value="adapt" checked onchange="upd()"> Adaptacyjny: im częściej odpowiadasz dobrze, tym rzadziej pytanie wraca (nowe i słabe najczęściej)</label>
   <label class="chk"><input type="radio" name="mode" value="all" onchange="upd()"> Losowy, równe szanse</label>
-  <label class="chk"><input type="radio" name="mode" value="unm" onchange="upd()"> Tylko nieopanowane (widziane, bez 3 poprawnych z rzędu) (${unm})</label>
   <label class="chk"><input type="radio" name="mode" value="wrong" onchange="upd()"> Tylko te, które ostatnio pomyliłem (${wr})</label>
   <label class="chk"><input type="checkbox" id="shopt" checked> Mieszaj też kolejność odpowiedzi</label>${HAS_AUTH?`<label class="chk"><input type="checkbox" id="offonly" onchange="upd()"> Tylko pytania z materiałów uczelni (bez autorskich)</label>`:""}
   <div class="row"><label>Liczba pytań: <input type="number" id="n" min="1" value="20"></label><span id="avail" class="hint"></span></div>
-  <div class="row"><button onclick="begin()" id="go">Start</button></div></div>${dash()}`;
-  $("#trk").addEventListener("toggle",()=>{if($("#trk").open)trackerTable()});
+  <div class="row"><button onclick="begin()" id="go">Start</button></div></div><div id="dashw">${dash()}</div>`;
+  bindTrk();
   upd();
 }
 function pool(){
@@ -168,14 +174,13 @@ function pool(){
   const off=document.getElementById('offonly');const ok=authAllowed();
   return DATA.filter(q=>secs.includes(q.etykieta)
     &&(mode!=="wrong"||(ST.q[q.id]&&ST.q[q.id].l===0&&nOf(ST.q[q.id])))
-    &&(mode!=="unm"||(ST.q[q.id]&&nOf(ST.q[q.id])&&!MASTERED(ST.q[q.id])))
     &&!(AUTH(q)&&((off&&off.checked)||!ok.has(q.id))));
 }
 function upd(){const p=pool();$("#avail").textContent=`dostępnych: ${p.length}`;$("#n").max=p.length||1;$("#go").disabled=!p.length}
 function begin(){
   const p=pool();const mode=document.querySelector('input[name=mode]:checked').value;
   const n=Math.max(1,Math.min(p.length,+$("#n").value||p.length));
-  if(mode==="adapt"||mode==="unm"){const m=Math.max(1,+$("#n").value||20);S={pool:p,lazy:true,total:m,qs:[],i:0,ok:0,bad:[],checked:false,sh:$("#shopt").checked};S.qs.push(draw())}
+  if(mode==="adapt"){const m=Math.max(1,+$("#n").value||20);S={pool:p,lazy:true,total:m,qs:[],i:0,ok:0,bad:[],checked:false,sh:$("#shopt").checked};S.qs.push(draw())}
   else S={qs:shuffle(p).slice(0,n),total:n,i:0,ok:0,bad:[],checked:false,sh:$("#shopt").checked};
   show();
 }
