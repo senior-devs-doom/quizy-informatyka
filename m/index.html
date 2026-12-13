@@ -99,6 +99,21 @@ function weight(q){const s=ST.q[q.id];if(!s||!nOf(s))return 1.5;
   const a=(s.c+.5)/(nOf(s)+1);return Math.max(0.05,(0.1+2*Math.pow(1-a,2))*Math.pow(0.7,Math.min(s.s,4)))}
 function wsample(p,n){ // losowanie bez zwracania z wagami (Efraimidis–Spirakis)
   return p.map(q=>[Math.pow(Math.random(),1/weight(q)),q]).sort((a,b)=>b[0]-a[0]).slice(0,n).map(x=>x[1])}
+const MASTERED=s=>!!s&&s.s>=3; // opanowane = 3 poprawne z rzędu
+const P_MASTERED=0.05; // docelowa szansa, że losowane pytanie jest opanowane (gdy są jeszcze nieopanowane)
+function draw(){ // losowanie ze zwracaniem; opanowane łącznie mają ~5% masy
+  const nun=S.pool.filter(q=>!MASTERED(ST.q[q.id])).length;
+  const last=(Math.min(3,Math.max(0,(nun||S.pool.length)-1))?S.qs.slice(-Math.min(3,Math.max(0,(nun||S.pool.length)-1))):[]).map(q=>q.id); // bez natychmiastowych powtórek, ale nie kosztem nieopanowanych
+  let c=S.pool.filter(q=>!last.includes(q.id));if(!c.length)c=S.pool;
+  const un=c.filter(q=>!MASTERED(ST.q[q.id])),ma=c.filter(q=>MASTERED(ST.q[q.id]));
+  let ws;
+  if(un.length&&ma.length){const W=un.reduce((a,q)=>a+weight(q),0),wm=P_MASTERED/(1-P_MASTERED)*W/ma.length;
+    ws=c.map(q=>MASTERED(ST.q[q.id])?wm:weight(q))}
+  else ws=c.map(q=>un.length?weight(q):1);
+  let r=Math.random()*ws.reduce((a,b)=>a+b,0);
+  for(let i=0;i<c.length;i++){r-=ws[i];if(r<=0)return c[i]}
+  return c[c.length-1]}
+function adv(){S.i++;if(S.i<S.total){if(S.lazy&&S.qs.length<=S.i)S.qs.push(draw());show()}else end()}
 let S=null;
 /* ---------- ekran startowy + dashboard ---------- */
 function dash(){
@@ -157,13 +172,14 @@ function upd(){const p=pool();$("#avail").textContent=`dostępnych: ${p.length}`
 function begin(){
   const p=pool();const mode=document.querySelector('input[name=mode]:checked').value;
   const n=Math.max(1,Math.min(p.length,+$("#n").value||p.length));
-  S={qs:mode==="adapt"?wsample(p,n):shuffle(p).slice(0,n),i:0,ok:0,bad:[],checked:false,sh:$("#shopt").checked};
+  if(mode==="adapt"){const m=Math.max(1,+$("#n").value||20);S={pool:p,lazy:true,total:m,qs:[],i:0,ok:0,bad:[],checked:false,sh:$("#shopt").checked};S.qs.push(draw())}
+  else S={qs:shuffle(p).slice(0,n),total:n,i:0,ok:0,bad:[],checked:false,sh:$("#shopt").checked};
   show();
 }
 function show(){
   const q=S.qs[S.i];
-  const head=`<div class="bar"><i style="width:${S.i/S.qs.length*100}%"></i></div>
-    <div class="meta" style="margin-top:8px"><span>Pytanie ${S.i+1}/${S.qs.length} · wynik ${S.ok}/${S.i}</span><span><span class="tag">${esc(q.etykieta)}</span> <span class="tag">${q.id}</span> <span class="tag" id="trtag">${tr(q)}</span>${AUTH(q)?' <span class="tag">autorskie</span>':""}</span></div>`;
+  const head=`<div class="bar"><i style="width:${S.i/S.total*100}%"></i></div>
+    <div class="meta" style="margin-top:8px"><span>Pytanie ${S.i+1}/${S.total} · wynik ${S.ok}/${S.i}</span><span><span class="tag">${esc(q.etykieta)}</span> <span class="tag">${q.id}</span> <span class="tag" id="trtag">${tr(q)}</span>${AUTH(q)?' <span class="tag">autorskie</span>':""}</span></div>`;
   if(q.typ==="fiszka"){S.keys=[];S.checked=false;
     app.innerHTML=`<div class="card">${head}
     <div class="q">${esc(q.pytanie)}</div>${q.img?`<img class="fig" src="${IMGS[q.img]}" alt="rysunek">`:""}
@@ -187,7 +203,7 @@ function reveal(){
   <div class="row"><button onclick="rate(true)">Umiem</button><button class="sec" onclick="rate(false)">Nie umiem</button></div>`;
   $("#chk").disabled=true;
 }
-function rate(ok){const q=S.qs[S.i];if(ok)S.ok++;else S.bad.push(q);record(q,ok);S.checked=false;S.i++;S.i<S.qs.length?show():end()}
+function rate(ok){const q=S.qs[S.i];if(ok)S.ok++;else S.bad.push(q);record(q,ok);S.checked=false;adv()}
 function check(){
   if(S.checked){return next()}
   const q=S.qs[S.i];
@@ -205,9 +221,9 @@ function check(){
   record(q,good);updTag(q);
   const pw={S:"Pewność odpowiedzi: średnia.",N:"Pewność odpowiedzi: niska, zweryfikuj z materiałami."}[String(q.pewnosc||"").toUpperCase()]||"";
   $("#fb").innerHTML=`<div class="exp"><b>${good?"Dobrze ✓":"Źle ✗"}</b>. Poprawne: ${q.poprawne.map(k=>k+") "+esc(q.opcje[k])).join("; ")}<br>${esc(q.wyjasnienie)}${pw?`<div class="warn">${pw}</div>`:""}</div>`;
-  $("#chk").textContent=S.i+1<S.qs.length?"Dalej":"Zakończ";
+  $("#chk").textContent=S.i+1<S.total?"Dalej":"Zakończ";
 }
-function next(){S.i++;S.i<S.qs.length?show():end()}
+function next(){adv()}
 function end(){
   const done=S.checked?S.i+1:S.i;
   if(done>0&&!S.logged){ST.sess.push([Date.now(),done,S.ok]);if(ST.sess.length>200)ST.sess.shift();save()}
@@ -217,7 +233,7 @@ function end(){
   <div class="row"><button onclick="start()">Panel i nowy quiz</button>${S.bad.length?`<button class="sec" onclick="retry()">Powtórz błędne (${S.bad.length})</button>`:""}</div></div>
   ${S.bad.length?`<div class="card"><h2>Błędy</h2>${S.bad.map(q=>`<div class="wl"><b>${q.id}.</b> ${esc(q.pytanie)}<br><span class="hint">${q.typ==="fiszka"?esc(q.odpowiedz):"Poprawnie: "+q.poprawne.map(k=>k+") "+esc(q.opcje[k])).join("; ")}</span><br><span class="hint">${esc(q.wyjasnienie||"")}</span></div>`).join("")}</div>`:""}`;
 }
-function retry(){S={qs:shuffle(S.bad),i:0,ok:0,bad:[],checked:false,sh:S.sh,logged:true};show()}
+function retry(){S={qs:shuffle(S.bad),total:S.bad.length,i:0,ok:0,bad:[],checked:false,sh:S.sh,logged:true};show()}
 document.addEventListener("keydown",e=>{
   if(!S||!$("#chk")||!S.keys.length)return;
   if(e.key==="Enter"&&S.keys.length){check();e.preventDefault()}
