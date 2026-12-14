@@ -34,7 +34,7 @@ input[type=number]{font:inherit;width:90px;padding:6px;border-radius:8px;border:
 .kpis>div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.kpis b{display:block;font-size:1.4rem}.kpis span{color:var(--mut);font-size:.8rem}
 .tbl .trow{display:grid;grid-template-columns:minmax(0,1fr) 54px 110px 44px;gap:8px;align-items:center;padding:3px 0;font-size:.9rem}
 .tbl .tn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar.sm{height:8px}
-table.t{border-collapse:collapse;width:100%;font-size:.8rem;margin-top:8px}table.t td,table.t th{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}
+table.t tr.mst td{background:var(--okb)}table.t{border-collapse:collapse;width:100%;font-size:.8rem;margin-top:8px}table.t td,table.t th{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}
 details summary{cursor:pointer;color:var(--acc)}
 
 body{background:radial-gradient(1200px 400px at 50% -120px,color-mix(in srgb,var(--acc) 14%,transparent),transparent),var(--bg)}
@@ -147,8 +147,8 @@ function dash(){
   <details id="trk" style="margin-top:12px"><summary>Tracker każdego pytania (✓ dobrze / ✗ źle)</summary><div id="trkbody"></div></details>
   <div class="row"><button class="sec" onclick="exportST()">Eksport statystyk</button><button class="sec" onclick="document.getElementById('imp').click()">Import</button><input type="file" id="imp" accept=".json" style="display:none" onchange="importST(this)"><button class="sec" onclick="if(confirm('Skasować WSZYSTKIE statystyki?')){ST={q:{},log:[],sess:[]};save();start()}">Zeruj statystyki</button></div></div>`}
 function trackerTable(){
-  const rows=DATA.filter(DFP).map(q=>({q,s:ST.q[q.id]||{c:0,w:0}})).sort((a,b)=>b.s.w-a.s.w||a.s.c-b.s.c);
-  $("#trkbody").innerHTML=`<table class="t"><tr><th>id</th><th>dział</th><th>✓</th><th>✗</th><th>%</th></tr>${rows.map(r=>`<tr><td>${r.q.id}</td><td>${esc(r.q.etykieta)}</td><td>${r.s.c}</td><td>${r.s.w}</td><td>${pct(accOf(r.s))}</td></tr>`).join("")}</table>`}
+  const rows=DATA.filter(DFP).map(q=>({q,s:ST.q[q.id]||{c:0,w:0}})).sort((a,b)=>MASTERED(a.s)-MASTERED(b.s)||b.s.w-a.s.w||a.s.c-b.s.c);
+  $("#trkbody").innerHTML=`<table class="t"><tr><th>id</th><th>dział</th><th>✓</th><th>✗</th><th>%</th></tr>${rows.map(r=>`<tr${MASTERED(r.s)?' class="mst"':''}><td>${r.q.id}</td><td>${esc(r.q.etykieta)}</td><td>${r.s.c}</td><td>${r.s.w}</td><td>${pct(accOf(r.s))}</td></tr>`).join("")}</table>`}
 function exportST(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(ST)],{type:"application/json"}));a.download="statystyki_"+KEY+".json";a.click()}
 function importST(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.q)throw 0;ST=x;save();start()}catch(e){alert("Nieprawidłowy plik")}};r.readAsText(f)}
 function start(){
